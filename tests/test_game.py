@@ -78,6 +78,24 @@ class GameTest(unittest.TestCase):
         self.run_update(callback(uid, keyboard[0][0]["callback_data"], uid))
         self.assertFalse(self.game.ack.get("show_alert"), self.game.ack)
 
+    def test_red_deck_from_lobby_to_discussion(self):
+        self.enroll()
+        _, rows = views.group_view(self.r, self.game.username)
+        red = next(b for row in rows for b in row if "Провокации" in b["text"])
+        self.run_update(callback(1, red["callback_data"], GROUP))
+        self.assertEqual(self.r.deck, "red")
+        self.assertIn("пропустить", self.texts(GROUP))
+        self.press(1, "begin", group=True)
+        self.assertIn(("А", self.r.question), CARDS["red"])
+        self.assertNotIn(self.r.question, self.texts(self.r.goose))
+        for uid in self.r.players:
+            self.submit(uid, "answer", 0)
+        self.assertIn(self.r.question, self.texts(GROUP))
+        self.assertIn(self.r.question, self.texts(self.r.goose))
+        self.press(self.r.goose, "pass")
+        self.assertEqual(self.r.phase, "lobby")
+        self.assertFalse(any(p.score for p in self.r.players.values()))
+
     def test_round_private_roles_answers_then_vote_and_replay(self):
         self.enroll()
         self.press(1, "begin", group=True)
@@ -315,10 +333,11 @@ class GameTest(unittest.TestCase):
 class DeckTest(unittest.TestCase):
     def test_sizes_and_filters_exhaustion(self):
         self.assertEqual(
-            {name: len(cards) for name, cards in CARDS.items()}, {"white": 100, "grey": 50, "black": 50}
+            {name: len(cards) for name, cards in CARDS.items()},
+            {"white": 100, "grey": 50, "black": 50, "red": 50},
         )
         self.assertEqual(
-            Counter(t for cards in CARDS.values() for t, _ in cards), {"А": 162, "Ж": 19, "М": 19}
+            Counter(t for cards in CARDS.values() for t, _ in cards), {"А": 212, "Ж": 19, "М": 19}
         )
         rng = random.Random(127)
         for color in CARDS:

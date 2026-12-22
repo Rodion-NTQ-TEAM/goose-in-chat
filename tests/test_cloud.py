@@ -12,8 +12,8 @@ class CloudSetupTest(unittest.TestCase):
         with patch.object(connect, "urlopen") as opener:
             response = opener.return_value.__enter__.return_value
             response.geturl.return_value = base + "/health"
-            response.read.return_value = b'{"cards":200}'
-            self.assertEqual(connect.health(base)["cards"], 200)
+            response.read.return_value = b'{"cards":250}'
+            self.assertEqual(connect.health(base)["cards"], 250)
             req = opener.call_args.args[0]
             self.assertTrue(req.get_header("User-agent").startswith("GooseInChat/"))
             self.assertEqual(req.get_header("Accept"), "application/json")
@@ -43,7 +43,7 @@ class CloudSetupTest(unittest.TestCase):
             self.assertNotIn("dummy-token", argv)
 
         def health(_):
-            return {"cards": 200, "configured": bool(settings), "deployment": settings.get("DEPLOY_ID")}
+            return {"cards": 250, "configured": bool(settings), "deployment": settings.get("DEPLOY_ID")}
 
         with patch.object(connect, "health", health), patch.object(connect.subprocess, "run", upload):
             with patch("builtins.print"):
@@ -58,7 +58,7 @@ class CloudSetupTest(unittest.TestCase):
         self.assertEqual(params["max_connections"], 1)
 
     def test_does_not_replace_another_webhook(self):
-        with patch.object(connect, "health", return_value={"cards": 200}):
+        with patch.object(connect, "health", return_value={"cards": 250}):
             with self.assertRaises(SystemExit):
                 connect.connect(
                     lambda method: {"url": "https://other.invalid"},

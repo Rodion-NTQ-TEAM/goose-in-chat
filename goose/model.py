@@ -8,7 +8,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-DECKS = {"white": "⚪ Знакомые", "grey": "🩶 Компания", "black": "⚫ Друзья 18+"}
+DECKS = {"white": "⚪ Знакомые", "grey": "🩶 Компания", "red": "🔴 Провокации", "black": "⚫ Друзья 18+"}
 MIN_PLAYERS = 3
 IDLE = 12 * 3600
 STAGE = 180
@@ -19,7 +19,7 @@ QUESTIONS = Path(__file__).resolve().parent.parent / "questions"
 def load_decks(path=QUESTIONS):
     decks = {}
     seen = set()
-    for color, expected in (("white", 100), ("grey", 50), ("black", 50)):
+    for color, expected in (("white", 100), ("grey", 50), ("black", 50), ("red", 50)):
         cards = []
         lines = (path / f"{color}.txt").read_text(encoding="utf-8").splitlines()
         for i, line in enumerate(lines, 1):
@@ -36,7 +36,8 @@ def load_decks(path=QUESTIONS):
                 raise ValueError(f"{color}, строка {i}. Ошибка формата или повтор")
             seen.add(normalized)
             cards.append((tag, question))
-        if len(cards) != expected or {t for t, _ in cards} != {"А", "М", "Ж"}:
+        tags = {"А"} if color == "red" else {"А", "М", "Ж"}
+        if len(cards) != expected or {t for t, _ in cards} != tags:
             raise ValueError(f"Проверьте размер и состав колоды {color}")
         decks[color] = cards
     return decks

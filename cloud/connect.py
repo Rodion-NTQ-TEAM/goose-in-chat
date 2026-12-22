@@ -44,8 +44,11 @@ def connect(api, base, token, username):
         raise SystemExit(f"Не удалось подключиться к {base}/health. Проверьте сеть и адрес.") from None
     except ValueError:
         raise SystemExit("Вместо статуса игры получен неожиданный ответ. Проверьте адрес Worker.") from None
-    if status.get("cards") != 200:
-        raise SystemExit("Проверьте адрес Worker. Не найдено 200 вопросов.")
+    from goose.model import CARDS
+
+    expected = sum(map(len, CARDS.values()))
+    if status.get("cards") != expected:
+        raise SystemExit(f"Ожидалось {expected} вопросов. Проверьте адрес и обновите Worker.")
     hook = base + "/telegram"
     previous = api("getWebhookInfo").get("url")
     if previous and previous != hook:

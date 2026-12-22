@@ -68,6 +68,8 @@ def group_view(room, botname):
         "Если личка не открылась, нажмите вторую кнопку.\n\n"
         "Ведущий выбирает колоду и запускает раунд от 3 игроков. Правила в /help."
     )
+    if room.deck == "red":
+        text += "\n\n🌶 Здесь шутят друг над другом. Любой игрок может анонимно пропустить раунд в личке."
     if room.deck == "black":
         ready = sum(p.adult for p in room.players.values())
         text += (

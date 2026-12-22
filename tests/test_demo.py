@@ -15,7 +15,7 @@ class DemoTest(unittest.TestCase):
             table.act({"step": table.step, "action": action, **fields})
             return table.state()
 
-        for color in ("black", "grey", "white"):
+        for color in ("black", "grey", "white", "red"):
             people = table.state()["people"]
             move("begin", people=people, deck=color)
             if color == "black":
@@ -59,7 +59,7 @@ class DemoTest(unittest.TestCase):
             self.assertEqual(result["goose"], questions.index(None) + 1)
             self.assertIn(result["question"], questions)
             move("reset")
-        self.assertEqual(sum(p.score for p in table.room.players.values()), 6)
+        self.assertEqual(sum(p.score for p in table.room.players.values()), 8)
 
     def test_server_returns_no_card_before_reveal(self):
         with table_server() as server:
