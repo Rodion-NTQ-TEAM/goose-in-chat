@@ -66,6 +66,18 @@ class GameTest(unittest.TestCase):
     def texts(self, cid):
         return "\n".join(o["params"]["text"] for o in self.game.out if o["params"]["chat_id"] == cid)
 
+    def submit(self, uid, action, value):
+        self.press(uid, action, value)
+        p = self.r.players[uid]
+        self.assertEqual(p.pending, value)
+        self.assertIsNone(getattr(p, action))
+        keyboard = self.game.out[0]["params"]["reply_markup"]["inline_keyboard"]
+        self.assertIn("Подтвердить", keyboard[0][0]["text"])
+        self.assertIn("Изменить", keyboard[1][0]["text"])
+        self.assertEqual(self.texts(GROUP), "")
+        self.run_update(callback(uid, keyboard[0][0]["callback_data"], uid))
+        self.assertFalse(self.game.ack.get("show_alert"), self.game.ack)
+
     def test_round_private_roles_answers_then_vote_and_replay(self):
         self.enroll()
         self.press(1, "begin", group=True)
@@ -75,17 +87,20 @@ class GameTest(unittest.TestCase):
         self.assertNotIn(question, self.texts(goose))
         self.assertIn("Вы — гусь", self.texts(goose))
         for uid, value in enumerate([0, 4, 2, 1], 1):
-            self.press(uid, "answer", value)
+            self.submit(uid, "answer", value)
             if uid < 4:
                 self.assertEqual(self.texts(GROUP), "")
         self.assertEqual(self.r.phase, "vote")
         self.assertIn("Игрок 1  —  0", self.texts(GROUP))
-        self.assertNotIn(question, self.texts(GROUP))
-        self.assertNotIn(question, self.texts(goose))
+        self.assertIn(question, self.texts(GROUP))
+        self.assertIn(question, self.texts(goose))
+        self.assertNotIn("Гусь —", self.texts(GROUP))
+        self.run_update(msg(1, "/status"))
+        self.assertIn(question, self.texts(GROUP))
         self.press(1, "vote", 1, fail=True)
         self.press(9, "vote", 1, fail=True)
         for i in self.r.players:
-            self.press(i, "vote", goose if i != goose else (i % 4) + 1)
+            self.submit(i, "vote", goose if i != goose else (i % 4) + 1)
         self.assertIn(question, self.texts(GROUP))
         self.assertIn("Пойман", self.texts(GROUP))
         self.assertEqual(self.r.phase, "lobby")
@@ -113,16 +128,107 @@ class GameTest(unittest.TestCase):
         question, goose = self.r.question, self.r.goose
         self.assertNotIn(question, self.texts(goose))
         for uid in self.r.players:
-            self.press(uid, "answer", 1)
+            self.submit(uid, "answer", 1)
             self.assertNotIn(question, self.texts(GROUP))
         for uid in self.r.players:
-            self.press(uid, "vote", uid % 4 + 1)
+            self.assertIn(question, self.texts(uid))
+        self.run_update(msg(goose, "/status"))
+        self.assertNotIn(question, self.texts(GROUP))
+        for uid in self.r.players:
+            self.submit(uid, "vote", uid % 4 + 1)
             self.assertNotIn(question, self.texts(GROUP))
-        self.assertIn(question, self.texts(goose))
         self.assertEqual(self.r.players[goose].score, 2)
         self.press(1, "deck", "grey", group=True)
         self.press(1, "deck", "black", group=True)
         self.assertFalse(any(p.adult for p in self.r.players.values()))
+
+    def test_group_disclosure_requires_unanimous_consent(self):
+        self.enroll(3)
+        self.press(1, "deck", "black", group=True)
+        for uid in self.r.players:
+            self.press(uid, "consent", "group")
+        self.press(2, "consent", 1)
+        self.assertFalse(self.r.public_card)
+        self.press(2, "consent", "group")
+        self.press(1, "begin", group=True)
+        question = self.r.question
+        for uid in self.r.players:
+            self.submit(uid, "answer", 2)
+        self.assertIn(question, self.texts(GROUP))
+        self.assertIn(question, self.texts(self.r.goose))
+        self.press(2, "pass")
+        self.press(1, "deck", "grey", group=True)
+        self.assertFalse(any(p.share_adult_card for p in self.r.players.values()))
+
+    def test_existing_adult_consent_keeps_the_question_private(self):
+        self.enroll(3)
+        self.press(1, "deck", "black", group=True)
+        saved = self.r.snapshot()
+        for player in saved["players"].values():
+            player["adult"] = True
+            for key in ("share_adult_card", "choice_id", "pending"):
+                del player[key]
+        self.r = Room.restore(saved)
+        self.game.rooms[self.r.key] = self.r
+        self.press(1, "begin", group=True)
+        for uid in self.r.players:
+            self.submit(uid, "answer", 1)
+        self.assertIn(self.r.question, self.texts(self.r.goose))
+        self.assertNotIn(self.r.question, self.texts(GROUP))
+
+    def test_unconfirmed_choice_expires_without_revealing_the_question(self):
+        self.enroll(3)
+        self.press(1, "begin", group=True)
+        self.submit(1, "answer", 3)
+        self.submit(2, "answer", 3)
+        self.press(3, "answer", 0)
+        secret = self.r.question
+        old = views.btn(self.r, "", "confirm", self.r.players[3].choice_id)
+        self.game.handle(callback(3, old["callback_data"], 3), self.r.expires)
+        self.assertTrue(self.game.ack["show_alert"])
+        self.assertEqual(self.r.phase, "lobby")
+        self.assertNotIn(secret, self.texts(GROUP))
+        self.assertTrue(all(p.pending is None and p.answer is None for p in self.r.players.values()))
+
+    def test_goose_can_revise_last_answer_and_vote_without_early_reveal(self):
+        self.enroll()
+        self.press(1, "deck", "grey", group=True)
+        self.press(1, "begin", group=True)
+        goose = self.r.goose
+        others = [uid for uid in self.r.players if uid != goose]
+        for uid in others:
+            self.submit(uid, "answer", 2)
+        self.press(goose, "answer", 4)
+        p = self.r.players[goose]
+        old = p.choice_id
+        self.assertEqual(self.r.phase, "answer")
+        self.assertNotIn(self.r.question, self.texts(goose))
+        self.run_update(msg(goose, "/status", goose))
+        self.assertIn("Ваш ответ — 4", self.texts(goose))
+        self.assertNotIn(self.r.question, self.texts(goose))
+        self.run_update(msg(goose, "/status"))
+        self.assertIn("3 из 4", self.texts(GROUP))
+        self.assertNotIn(self.r.question, self.texts(GROUP))
+        self.press(goose, "change", old)
+        self.press(goose, "answer", 0)
+        self.press(goose, "confirm", old, fail=True)
+        self.assertIsNone(p.answer)
+        saved = self.press(goose, "confirm", p.choice_id)
+        self.assertIn(self.r.question, self.texts(goose))
+        self.assertIn(self.r.question, self.texts(GROUP))
+        self.assertIn(f"Игрок {goose}  —  0", self.texts(GROUP))
+        self.run_update(callback(goose, saved, goose))
+        self.assertTrue(self.game.ack["show_alert"])
+        for uid in others:
+            self.submit(uid, "vote", goose)
+        self.press(goose, "vote", others[0])
+        self.assertIn(f"Игрок {others[0]}", self.texts(goose))
+        self.assertEqual(self.r.phase, "vote")
+        self.assertFalse(any(p.score for p in self.r.players.values()))
+        self.press(goose, "change", p.choice_id)
+        self.submit(goose, "vote", others[1])
+        self.assertIn(f"Игрок {others[1]}  —  1 🗳", self.texts(GROUP))
+        self.assertIn("Пойман", self.texts(GROUP))
 
     def test_untrusted_and_outdated_buttons(self):
         self.press(7, "gender", "М", fail=True)
@@ -138,10 +244,14 @@ class GameTest(unittest.TestCase):
         self.press(2, "answer", 1, group=True, fail=True)
         self.press(2, "answer", 1)
         self.press(2, "answer", 2, fail=True)
+        self.press(2, "confirm", self.r.players[2].choice_id)
+        self.press(2, "confirm", self.r.players[2].choice_id, fail=True)
+        self.press(2, "answer", 2, fail=True)
         saved = self.press(1, "answer", 3)
         self.run_update(callback(4, saved, 4))
         self.assertTrue(self.game.ack["show_alert"])
         self.press(3, "pass")
+        self.assertIsNone(self.r.players[1].pending)
         self.assertNotIn("Игрок 3", self.game.out[0]["params"]["text"])
         self.assertEqual(self.r.phase, "lobby")
         self.press(1, "begin", group=True)
@@ -158,6 +268,9 @@ class GameTest(unittest.TestCase):
         self.assertTrue(self.game.ack["show_alert"])
         self.press(1, "begin", group=True)
         self.run_update(msg(1, "3", 1))
+        self.assertIsNone(self.r.players[1].answer)
+        self.assertIn("Ваш ответ — 3", self.texts(1))
+        self.press(1, "confirm", self.r.players[1].choice_id)
         self.assertEqual(self.r.players[1].answer, 3)
         self.run_update(msg(2, "15", 2))
         self.assertIsNone(self.r.players[2].answer)

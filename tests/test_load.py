@@ -36,10 +36,12 @@ class LoadTest(unittest.TestCase):
         for uid in ids:
             update = click(uid, "answer", uid)
             self.assertIsNone(store.process(update, 105))
+            click(uid, "confirm", room.players[uid].choice_id)
         self.assertEqual(room.phase, "vote")
         goose = room.goose
         for uid in ids:
             click(uid, "vote", goose if uid != goose else (uid % 100 + 1))
+            click(uid, "confirm", room.players[uid].choice_id)
         self.assertEqual(room.phase, "lobby")
         self.assertEqual(sum(p.score for p in room.players.values()), 99)
         self.assertEqual(room.players[goose].score, 0)
@@ -59,10 +61,12 @@ class LoadTest(unittest.TestCase):
             last[room.deck] = room.question
             self.assertIn(room.goose, room.players)
             for uid in room.players:
-                room.respond(uid, rng.randrange(9))
+                room.select(uid, "answer", rng.randrange(9))
+                room.decide(uid, room.players[uid].choice_id, confirm=True)
             room.advance("vote", turn)
             for uid in room.players:
-                room.vote(uid, rng.choice([i for i in room.players if i != uid]))
+                room.select(uid, "vote", rng.choice([i for i in room.players if i != uid]))
+                room.decide(uid, room.players[uid].choice_id, confirm=True)
             before = sum(p.score for p in room.players.values())
             caught, votes = room.score_round()
             self.assertEqual(sum(votes.values()), 8)

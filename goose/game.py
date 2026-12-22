@@ -240,7 +240,7 @@ class Game:
                 raise RuleError(
                     "Для нужной игры выберите число на кнопке. Вернуть кнопки можно через /status."
                 )
-            self.answer(answering[0], uid, number(cmd))
+            self.select(answering[0], uid, "answer", number(cmd))
             return
         elif not cmd.startswith("/"):
             raise RuleError("Используйте кнопки. Чтобы вернуть текущий ход, отправьте /status.")
@@ -302,8 +302,14 @@ class Game:
             return
         if uid not in room.players:
             raise RuleError("Сначала вступите в игру.")
-        if action == "consent" and room.phase == "lobby" and room.deck == "black" and value in {"0", "1"}:
-            room.players[uid].adult = value == "1"
+        if (
+            action == "consent"
+            and room.phase == "lobby"
+            and room.deck == "black"
+            and value in {"0", "1", "group"}
+        ):
+            room.players[uid].adult = value != "0"
+            room.players[uid].share_adult_card = value == "group"
             self.changed(room)
             self.personal(room, uid, mid)
             self.panel(room)
@@ -311,24 +317,10 @@ class Game:
             self.personal(room, uid, mid, number(value))
         elif action == "pass":
             self.skip(room)
-        elif action == "answer":
-            self.answer(room, uid, number(value), mid)
-            self.ack["text"] = f"Ответ принят · {value}"
-        elif action == "vote":
-            done = room.vote(uid, number(value))
-            self.changed(room)
-            self.ack["text"] = "Ваш голос принят."
-            self.send(uid, f"🗳 {room.title}  ·  Голос принят. Итоги будут в группе.", edit=mid)
-            if done:
-                caught, votes = room.score_round()
-                self.group(room, v.result(room, caught, votes))
-                if room.deck == "black":
-                    for player in room.players:
-                        self.send(
-                            player, f"🔞 {room.title}  ·  Вопрос раунда {room.number}\n\n{room.question}"
-                        )
-                room.reset(self.now)
-                self.panel(room)
+        elif action in {"answer", "vote"}:
+            self.select(room, uid, action, number(value), mid)
+        elif action in {"change", "confirm"}:
+            self.decide(room, uid, number(value), mid, confirm=action == "confirm")
         else:
             raise RuleError("Сейчас эта кнопка недоступна.")
 
@@ -339,7 +331,7 @@ class Game:
             room,
             f"🪿 Раунд {room.number}  ·  {DECKS[room.deck]}\n"
             f"В игре {len(room.players)}. Проверьте личку. У одного из вас нет вопроса!\n"
-            "Когда все ответят, здесь появятся числа. Ход игры — /status.",
+            "Как только все подтвердят ответы, каждый увидит вопрос и числа. Ход игры — /status.",
         )
         for player in room.players:
             self.personal(room, player)
@@ -349,11 +341,23 @@ class Game:
             raise RuleError("Сейчас нет активного раунда.")
         self.cancel(room, "Раунд пропущен.")
 
-    def answer(self, room, uid, value, mid=None):
-        ready = room.respond(uid, value)
+    def select(self, room, uid, action, value, mid=None):
+        room.select(uid, action, value)
         self.changed(room)
-        self.send(uid, f"✅ {room.title}  ·  Ваш ответ {value}. Дождитесь голосования.", edit=mid)
-        if ready:
+        self.personal(room, uid, mid)
+
+    def decide(self, room, uid, choice_id, mid, *, confirm):
+        ready = room.decide(uid, choice_id, confirm=confirm)
+        self.changed(room)
+        if not confirm:
+            self.personal(room, uid, mid)
+            return
+        if room.phase == "answer":
+            value = room.players[uid].answer
+            self.ack["text"] = f"Ответ принят · {value}"
+            self.send(uid, f"✅ {room.title}  ·  Ваш ответ — {value}.", edit=mid)
+            if not ready:
+                return
             room.advance("vote", self.now)
             self.group(
                 room,
@@ -362,3 +366,13 @@ class Game:
             )
             for player in room.players:
                 self.personal(room, player)
+        else:
+            self.ack["text"] = "Ваш голос принят."
+            self.send(
+                uid, f"🗳 {room.title}  ·  Голос принят. Итоги будут в группе.\n\n{room.question}", edit=mid
+            )
+            if ready:
+                caught, votes = room.score_round()
+                self.group(room, v.result(room, caught, votes))
+                room.reset(self.now)
+                self.panel(room)

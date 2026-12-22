@@ -57,6 +57,9 @@ class Player:
     score: int = 0
     answer: int | None = None
     vote: int | None = None
+    pending: int | None = None
+    choice_id: int = 0
+    share_adult_card: bool = False
 
 
 @dataclass
@@ -112,7 +115,16 @@ class Room:
         self.deck = color
         for p in self.players.values():
             p.adult = False
+            p.share_adult_card = False
         self.rev += 1
+
+    @property
+    def public_card(self):
+        return (
+            self.deck != "black"
+            or bool(self.players)
+            and all(p.adult and p.share_adult_card for p in self.players.values())
+        )
 
     def pool(self):
         genders = {p.gender for p in self.players.values()}
@@ -145,22 +157,38 @@ class Room:
         self.waiting.clear()
         self.advance("answer", now)
 
-    def respond(self, uid, value):
-        self.require(uid, phase="answer")
-        if uid not in self.players or not 0 <= value <= len(self.players):
-            raise RuleError(f"Выберите число от 0 до {len(self.players)}.")
-        if self.players[uid].answer is not None:
-            raise RuleError("Ваш ответ уже принят.")
-        self.players[uid].answer = value
-        return all(p.answer is not None for p in self.players.values())
+    def select(self, uid, action, value):
+        self.require(uid, phase=action)
+        if uid not in self.players or action not in {"answer", "vote"}:
+            raise RuleError("Этот ход недоступен.")
+        player = self.players[uid]
+        if player.pending is not None:
+            raise RuleError("Уже есть выбор. Подтвердите его или нажмите «Изменить».")
+        if action == "answer":
+            if player.answer is not None:
+                raise RuleError("Ваш ответ уже принят.")
+            if not 0 <= value <= len(self.players):
+                raise RuleError(f"Выберите число от 0 до {len(self.players)}.")
+        else:
+            if player.vote is not None:
+                raise RuleError("Ваш голос уже принят.")
+            if value not in self.players or value == uid:
+                raise RuleError("Выберите другого игрока.")
+        player.pending = value
+        player.choice_id += 1
 
-    def vote(self, uid, target):
-        self.require(uid, phase="vote")
-        if uid not in self.players or target not in self.players or uid == target:
-            raise RuleError("Выберите другого игрока.")
-        if self.players[uid].vote is not None:
-            raise RuleError("Ваш голос уже принят.")
-        self.players[uid].vote = target
+    def decide(self, uid, choice_id, *, confirm):
+        """Only the current selection can be confirmed, even after reselecting the same value."""
+        player = self.players.get(uid)
+        if not player or player.pending is None or player.choice_id != choice_id:
+            raise RuleError("Этот выбор уже неактуален. Верните свой ход через /status.")
+        value, player.pending = player.pending, None
+        if not confirm:
+            return False
+        if self.phase == "answer":
+            player.answer = value
+            return all(p.answer is not None for p in self.players.values())
+        player.vote = value
         return all(p.vote is not None for p in self.players.values())
 
     def score_round(self):
@@ -181,5 +209,5 @@ class Room:
     def reset(self, now):
         self.question, self.goose = "", None
         for p in self.players.values():
-            p.answer = p.vote = None
+            p.pending = p.answer = p.vote = None
         self.advance("lobby", now)

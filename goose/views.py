@@ -1,4 +1,4 @@
-"""Plain text and inline keyboards. The group views never expose a live card."""
+"""Plain text and inline keyboards for each stage of the game."""
 
 import unicodedata
 
@@ -10,7 +10,11 @@ RULES = """🪿 Кто гусь?
 
 Один из вас — гусь. Ему придётся угадать число, остальные видят один и тот же вопрос. Каждый выбирает от 0 до числа игроков. Считайте всех, включая себя и гуся. «Я» в вопросе означает вас.
 
-Когда все ответят, в чате появятся имена и числа. Обсудите их, не называя вопрос, и тайно проголосуйте в личке. Гусь тоже голосует. Голосовать за себя нельзя.
+Проверьте число и нажмите «Подтвердить ответ». Пока вы не подтвердили выбор, его можно изменить.
+
+Как только все подтвердят ответы, каждый игрок увидит вопрос и числа остальных. Объясните свой выбор и попробуйте вычислить гуся. Гусь тоже должен объяснить своё число!
+
+В личке выберите другого игрока и нажмите «Подтвердить голос». Голоса тайные. После подтверждения изменить ответ или голос нельзя.
 
 Если у гуся больше голосов, чем у любого другого игрока, угадавшие получают по очку. При ничьей за первое место или ошибке гусь получает два очка.
 
@@ -47,12 +51,10 @@ def group_view(room, botname):
     if room.phase != "lobby":
         answering = room.phase == "answer"
         ready = sum((p.answer if answering else p.vote) is not None for p in room.players.values())
-        stage = "Ответили" if answering else "Проголосовали"
+        stage = "Подтвердили ответ" if answering else "Проголосовали"
+        details = "Свой ход можно найти в личке с ботом." if answering else answers(room)
         return (
-            (
-                f"🪿 Раунд {room.number}  ·  {DECKS[room.deck]}\n{stage} {ready} из {total}."
-                "\nСвой ход можно найти в личке с ботом."
-            ),
+            (f"🪿 Раунд {room.number}  ·  {DECKS[room.deck]}\n{stage} {ready} из {total}.\n\n{details}"),
             [[private], [btn(room, "Пропустить раунд", "skip")]],
         )
 
@@ -69,8 +71,8 @@ def group_view(room, botname):
     if room.deck == "black":
         ready = sum(p.adult for p in room.players.values())
         text += (
-            f"\n\n🔞 Интимные вопросы только в личке. Подтвердили участие {ready} из {total}."
-            "\nСогласие можно дать или отозвать в личке."
+            f"\n\n🔞 Подтвердили участие {ready} из {total}. "
+            "Вопрос появится в группе только с согласия всех игроков. Настройки в личке."
         )
     colors = [btn(room, ("✓ " if room.deck == c else "") + label, "deck", c) for c, label in DECKS.items()]
     return text, [
@@ -97,15 +99,22 @@ def profile(room, uid):
         text += "\n\nВы в игре. Можно изменить выбор до начала раунда."
         if room.deck == "black":
             if room.players[uid].adult:
-                text += "\n🔞 Участие в колоде 18+ подтверждено."
+                text += "\n🔞 Участие в колоде 18+ подтверждено. "
+                text += (
+                    "Вы разрешили показ вопроса в группе."
+                    if room.players[uid].share_adult_card
+                    else "Вопрос увидят только игроки в личке."
+                )
                 keys.append([btn(room, "Отозвать согласие", "consent", 0)])
             else:
                 text += (
                     "\n\n🔞 В колоде есть интимные вопросы для взрослых. "
                     "Подтвердите участие, только если вам уже есть 18 и вы согласны играть. "
-                    "Иначе можно выбрать другую колоду в группе или выйти."
+                    "Если все разрешат показ в группе, вопрос и ответы увидят и зрители. "
+                    "Иначе вопрос получат все игроки в личке, а в группе будут только имена и числа."
                 )
-                keys.append([btn(room, "Мне есть 18, хочу играть", "consent", 1)])
+                keys.append([btn(room, "Мне есть 18 · Разрешаю показ в группе", "consent", "group")])
+                keys.append([btn(room, "Мне есть 18 · Вопрос только в личке", "consent", 1)])
         keys.append([btn(room, "Выйти из игры", "leave")])
     return text, keys
 
@@ -119,6 +128,22 @@ def turn(room, uid, page=0):
     count = len(room.players)
     header = f"🪿 {room.title}  ·  Раунд {room.number}\n\n"
     stop = [btn(room, "Пропустить раунд для всех", "pass")]
+    if p.pending is not None:
+        if room.phase == "answer":
+            title = "Подтвердить ответ"
+            prompt = f"Ваш ответ — {p.pending}"
+            if uid != room.goose:
+                prompt = f"{room.question}\n\n{prompt}"
+        else:
+            title = "Подтвердить голос"
+            prompt = (
+                f"Ваш кандидат — {label(room, p.pending)}\nОтвет игрока — {room.players[p.pending].answer}"
+            )
+        return header + prompt + "\n\nПосле подтверждения изменить выбор нельзя.", [
+            [btn(room, "✅ " + title, "confirm", p.choice_id)],
+            [btn(room, "↩️ Изменить", "change", p.choice_id)],
+            stop,
+        ]
     if room.phase == "answer":
         if p.answer is not None:
             return header + f"Вы ответили {p.answer}. Ждём остальных.", [stop]
@@ -127,13 +152,14 @@ def turn(room, uid, page=0):
             if room.goose == uid
             else f"Вы знаете вопрос. Не выдавайте его!\n\n{room.question}"
         )
-        text = header + role + f"\n\nВаш ответ от 0 до {count}. Учитывайте всех, включая себя."
+        text = header + role + f"\n\nВыберите число от 0 до {count} и подтвердите ответ. Учитывайте и себя."
         options = [(str(i), i) for i in range(count + 1)]
         action, width, size = "answer", 5, 20
     elif room.phase == "vote":
+        header += f"❓ {room.question}\n\nВаш ответ — {p.answer}.\n"
         if p.vote is not None:
             return header + "Ваш голос принят. Ждём остальных.", [stop]
-        text = header + "Кто гусь? Обсудите числа в группе. Голос тайный, изменить его нельзя."
+        text = header + "Обсудите ответы в группе. Затем выберите, кто гусь, и подтвердите голос."
         options = [
             (f"{i}. {player.name}  ·  {player.answer}", key)
             for i, (key, player) in enumerate(room.players.items(), 1)
@@ -168,9 +194,11 @@ def answers(room):
         [
             f"🔎 Раунд {room.number}  ·  Кто здесь гусь?",
             "",
+            f"❓ {room.question}" if room.public_card else "🔞 Вопрос отправлен всем игрокам в личку.",
+            "",
             *lines,
             "",
-            "Обсудите ответы, не выдавая вопрос. Голосуйте в личке с ботом.",
+            "Объясните, почему выбрали своё число. Чьё объяснение звучит подозрительно? Голосуйте в личке.",
         ]
     )
 
@@ -180,7 +208,7 @@ def result(room, caught, votes):
         f"🪿 Гусь — {label(room, room.goose)}",
         "Пойман! Угадавшим по очку." if caught else "Ускользнул! Гусю два очка.",
         "",
-        "📩 Вопрос раскрыт в личке." if room.deck == "black" else room.question,
+        room.question if room.public_card else "📩 Вопрос остался в личке.",
         "",
         "Голоса  ·  Общий счёт",
     ]

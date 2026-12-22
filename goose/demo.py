@@ -38,7 +38,10 @@ class Table:
         }
         if self.panel == "answer" and self.open:
             state["card"] = None if self.seat == r.goose else r.question
+        if self.open and r.players[self.seat].pending is not None:
+            state["pending"] = r.players[self.seat].pending
         if self.panel in {"discuss", "vote", "result"}:
+            state["question"] = r.question
             state["answers"] = [p.answer for p in r.players.values()]
         if self.panel == "result":
             state.update(self.result)
@@ -85,27 +88,27 @@ class Table:
                 self.seat += 1
         elif self.panel in {"answer", "vote"} and not self.open and action == "show":
             self.open = True
-        elif self.panel == "answer" and self.open and action == "answer":
-            if r.respond(self.seat, int(data["value"])):
+        elif self.panel == "discuss" and action == "discuss":
+            self.panel = "vote"
+        elif self.open and action == self.panel and action in {"answer", "vote"}:
+            r.select(self.seat, action, int(data["value"]))
+        elif self.open and action == "change":
+            r.decide(self.seat, r.players[self.seat].choice_id, confirm=False)
+        elif self.open and action == "confirm":
+            ready = r.decide(self.seat, r.players[self.seat].choice_id, confirm=True)
+            if not ready:
+                self.seat += 1
+            elif self.panel == "answer":
                 r.advance("vote", 0)
                 self.seat, self.panel = 1, "discuss"
             else:
-                self.seat += 1
-            self.open = False
-        elif self.panel == "discuss" and action == "discuss":
-            self.panel = "vote"
-        elif self.panel == "vote" and self.open and action == "vote":
-            if r.vote(self.seat, int(data["value"])):
                 caught, votes = r.score_round()
                 self.result = {
                     "goose": r.goose,
-                    "question": r.question,
                     "caught": caught,
                     "votes": [votes[uid] for uid in r.players],
                 }
                 self.seat, self.panel = 1, "result"
-            else:
-                self.seat += 1
             self.open = False
         else:
             raise RuleError("Сейчас нужен другой ход.")

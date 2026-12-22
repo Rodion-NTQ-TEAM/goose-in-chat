@@ -67,7 +67,14 @@ class TransportTest(unittest.TestCase):
             self.assertEqual(secret in params["text"], params["chat_id"] not in (GROUP, goose))
         self.room = restored
         self.store.process(self.button(goose, "answer", 0), 107)
-        self.assertEqual(restored.players[goose].answer, 0)
+        self.store.db.close()
+        self.store = Store(self.path, "goose_bot")
+        self.room = self.store.game.find(GROUP)
+        player = self.room.players[goose]
+        self.assertIsNone(player.answer)
+        self.assertEqual(player.pending, 0)
+        self.store.process(self.button(goose, "confirm", player.choice_id), 108)
+        self.assertEqual(player.answer, 0)
         self.store.process(dict(msg(1, "/stop"), update_id=17), 109)
         self.assertFalse(self.store.game.rooms)
         self.assertEqual(self.store.db.execute("SELECT COUNT(*) FROM rooms").fetchone()[0], 0)
