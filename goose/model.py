@@ -42,7 +42,10 @@ def load_decks(path=QUESTIONS):
     return decks
 
 
-CARDS = load_decks()
+if QUESTIONS.is_dir():
+    CARDS = load_decks()
+else:
+    from .embedded import CARDS
 
 
 class RuleError(ValueError):

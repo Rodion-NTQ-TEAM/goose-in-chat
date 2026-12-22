@@ -10,3 +10,6 @@ data/
 *.log
 dist/
 build/
+node_modules/
+.wrangler/
+.dev.vars*

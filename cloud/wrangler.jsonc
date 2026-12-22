@@ -1,0 +1,12 @@
+{
+  "name": "goose-in-chat",
+  "main": "build/entry.py",
+  "compatibility_date": "2025-12-01",
+  "compatibility_flags": ["python_workers"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [{"name": "BOT", "class_name": "GooseBot"}]
+  },
+  "migrations": [{"tag": "v1", "new_sqlite_classes": ["GooseBot"]}]
+}
