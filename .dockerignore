@@ -1,0 +1,7 @@
+*
+!goose/
+!goose/*.py
+!goose/table.html
+!questions/
+!questions/*.txt
+**/__pycache__/

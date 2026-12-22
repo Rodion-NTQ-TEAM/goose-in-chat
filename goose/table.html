@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Кто гусь? • Игра за одним столом</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+:root{--ink:#172e2a;--grey:#52635d;--paper:#fffef9;--orange:#ff713d;--yellow:#ffdb60;--line:#d6dcd5}
+body{margin:0;color:var(--ink);font:16px/1.45 "Segoe UI",Arial,sans-serif;background:#f5f3e8}
+button,input,select{font:inherit;color:inherit}
+button,select{cursor:pointer}
+button{border:0;font-weight:650;transition:background .12s,transform .12s}
+button:hover{transform:translateY(-2px)}
+button:active{transform:translateY(1px)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #d6532e;outline-offset:3px}
+button,input,select{border-radius:12px;padding:12px;background:#f2f4ee}
+button:disabled{opacity:.5;pointer-events:none}
+header,main,footer{max-width:1010px;margin:auto}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:32px 0 24px}
+.logo{font-size:23px;display:flex;gap:12px;align-items:center;font-weight:900;letter-spacing:-.7px}
+.logo svg{width:37px}
+header button,.plain{background:transparent;padding:8px;font-size:15px}
+header button{border:1.5px solid var(--ink);border-radius:30px;padding:9px 18px}
+main{display:grid;grid-template-columns:37% 1fr;border:2px solid var(--ink);border-radius:28px;overflow:hidden;background:var(--paper);box-shadow:0 6px var(--ink)}
+aside{background:var(--yellow);border-right:2px solid var(--ink);display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
+.poster{padding:39px 34px 0;z-index:1}
+h1{font-size:clamp(68px,7vw,87px);letter-spacing:-5px;line-height:.96;margin:24px 0;font-weight:1000;font-family:"Arial Black","Segoe UI",sans-serif}
+.poster p{font-size:18px;font-weight:600;max-width:270px;margin:0}
+.tag{display:inline-block;font-size:12px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase}
+.poster .tag{border:1.5px solid;border-radius:20px;padding:5px 13px;transform:rotate(-3deg)}
+.art{display:block;width:100%;margin-top:5px}
+section{padding:38px 42px;align-self:center;min-width:0}
+h2{font-size:32px;line-height:1.15;letter-spacing:-1.1px;margin:0;font-weight:800;overflow-wrap:anywhere}
+h3{font-size:16px;line-height:1.3;margin:25px 0 12px}
+p{margin:12px 0}
+.dim,footer{color:var(--grey);font-size:14px}
+.round{font-size:14px;color:#364f42;background:#e8eee1;padding:6px 12px;border-radius:34px;font-weight:700;white-space:nowrap}
+.deck{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.deck button{border:1.5px solid var(--line);border-radius:15px;text-align:left;background:white;padding:13px;font-size:15px;position:relative}
+.deck button.chosen{box-shadow:0 2px var(--ink);border-color:var(--ink);background:#fff4ce}
+.deck button.chosen:after{content:"✓";position:absolute;right:13px;top:10px;font-weight:900}
+.deck small{display:block;margin-top:3px;font-size:13px;color:var(--grey);font-weight:500}
+.dot{width:21px;height:21px;border-radius:50%;border:1.7px solid var(--ink);display:block;box-shadow:1px 2px var(--ink);margin:0 0 10px}
+.white{background:white}.grey{background:#a2aaa9}.black{background:#172e2a}
+#members{display:grid;gap:9px}
+.person{display:grid;grid-template-columns:30px minmax(0,1.3fr) minmax(110px,1fr) 32px;align-items:center;gap:9px}
+.person input,.person select{min-width:0;width:100%;padding:10px 12px;border:1px solid var(--line);background:#fcfcf7;font-size:15px;height:44px}
+.badge{height:30px;width:30px;font-weight:750;border-radius:50%;background:#c9e6d6;display:grid;place-items:center;font-size:14px;flex-shrink:0}
+.person:nth-child(4n+2) .badge{background:#fbd0b6}
+.person:nth-child(4n+3) .badge{background:#ddd8f4}
+.person:nth-child(4n+4) .badge{background:#ffe897}
+.remove{height:38px;padding:3px;background:transparent;font-size:21px;color:#65736e}
+.add{background:transparent;padding:12px 0;color:#23624c;font-size:15px}
+.primary{display:flex;align-items:center;justify-content:space-between;gap:18px;width:100%;min-height:56px;background:var(--ink);color:#fffef9;border-radius:14px;padding:13px 20px;margin-top:20px;font-size:17px}
+.primary:hover{background:#235346}
+.arrow{font-size:24px;line-height:1}
+footer{padding:24px 0 40px;flex-wrap:wrap;font-size:13px}
+.privacy{display:flex;gap:8px;align-items:center}
+.stage{display:grid;gap:16px;min-height:365px;align-content:center}
+.stage .tag{color:#4b6a5a}
+.stage h2{font-size:35px}
+.stage p{margin:0;overflow-wrap:anywhere}
+.stage .primary{margin-top:9px}
+.card{font-size:23px;font-weight:750;line-height:1.3;letter-spacing:-.35px;padding:21px 22px;background:#fff2bf;border-radius:16px;overflow-wrap:anywhere}
+.choices{display:grid;gap:10px}
+.nums{grid-template-columns:repeat(5,1fr)}
+.nums button{font-size:23px;padding:12px 0;border:1px solid var(--line)}
+.choices button:hover{background:var(--yellow)}
+.vote,.answer{display:flex;align-items:center;gap:12px;overflow-wrap:anywhere;text-align:left;width:100%}
+.answer{border-bottom:1px solid var(--line);padding:10px 0}
+.vote b:last-child,.answer b:last-child{margin-left:auto;text-align:right;flex-shrink:0}
+dialog{background:var(--paper);color:var(--ink);padding:30px;border:2px solid;border-radius:22px;max-width:min(490px,94%);box-shadow:0 5px var(--ink)}
+dialog::backdrop{background:#112e29aa}
+dialog li{margin:10px 0}
+dialog ol{padding-left:22px}
+#error{color:#9e3320;font-weight:600}
+@media(max-width:1060px){body{padding:0 24px}}
+@media(max-width:820px){
+ body{padding:0 14px}header{padding:17px 0}main{display:block;max-width:585px;border-radius:22px}
+ header,footer{max-width:585px}.logo{font-size:20px}.logo svg{width:32px}header button{padding:8px 14px}
+ aside{border-right:0;border-bottom:2px solid var(--ink);height:127px}
+ .poster{padding:22px 18px}.poster p{display:none}.poster .tag{font-size:10px;padding:4px 10px}
+ h1{font-size:clamp(37px,9vw,50px);letter-spacing:-2.2px;margin:14px 0}h1 br{display:none}
+ .art{position:absolute;width:175px;right:-8px;bottom:-14px}
+ section{padding:25px 20px}h2,.stage h2{font-size:26px}.card{font-size:20px}
+ .stage{min-height:310px}.deck{gap:7px}.deck button{font-size:14px;padding:10px}.deck small{font-size:12px}
+ .person{gap:5px;grid-template-columns:26px minmax(0,1fr) 107px 24px}.badge{width:25px;height:25px}
+ .person input,.person select{padding:6px;font-size:16px}.person select{font-size:14px}
+}
+@media(max-width:430px){
+ .art{width:135px;right:-9px;bottom:-5px}h1{font-size:36px}.poster{padding:22px 12px}aside{height:113px}
+ section{padding:21px 13px}.deck button{padding:9px 6px;font-size:13px}.deck small{font-size:11px}
+ .round{padding:5px 8px}h2{font-size:23px}.logo{font-size:18px;gap:7px}.tag{letter-spacing:1px}
+}
+@media(max-width:355px){.art{width:112px}h1{font-size:31px}.deck button{font-size:12px}.person{grid-template-columns:22px minmax(0,1fr) 94px 22px}.person select{font-size:13px}}
+</style>
+<header><div class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><g stroke="#172e2a" stroke-width="2.3"><rect x="5" y="6" width="23" height="30" rx="5" fill="#ffdb60" transform="rotate(-16 16 21)"/><rect x="13" y="5" width="23" height="30" rx="5" fill="white" transform="rotate(12 25 20)"/></g><text x="19" y="26" fill="#172e2a" font-size="21" font-family="Arial" font-weight="900">?</text></svg>Кто гусь?</div><button id="rules">Как играть</button></header>
+<main>
+<aside>
+ <div class="poster"><span class="tag">За одним столом</span><h1>Кто <br>гусь?</h1><p>Все видят вопрос. Кроме одного хитрого гуся.</p></div>
+ <svg class="art" aria-hidden="true" viewBox="0 0 360 318" fill="none">
+ <path d="M-25 256Q79 195 196 240T400 200V332H-25" fill="#ffc047"/>
+ <g fill="#172e2a"><path d="M58 67Q61 91 79 94Q60 98 57 118Q54 98 34 94Q54 91 58 67M309 24Q311 41 325 43Q310 44 309 60Q307 44 293 43Q307 41 309 24M72 191Q74 207 88 209Q74 212 72 227Q70 211 56 209Q70 207 72 191"/></g>
+ <g stroke="#172e2a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M16 341C29 286 81 265 134 251C169 242 184 224 174 195C163 167 119 158 117 107C115 44 180 19 232 38C277 55 299 111 269 153C245 186 248 219 281 243C316 268 351 301 360 348" fill="#fffdf3"/>
+ <path d="M252 151Q207 168 183 150" stroke="#deded1" stroke-width="9"/>
+ <path d="M125 262C167 268 241 253 269 229L278 245Q235 289 147 285L111 274Z" fill="#fd7346"/>
+ <path d="M145 274Q93 245 68 267L94 273L68 286Q112 297 145 274Z" fill="#fd7346"/>
+ <path d="M220 125Q249 98 263 102Q285 114 319 119Q337 123 327 135Q308 152 269 150Q230 163 217 142Z" fill="#ff853e"/>
+ <path d="M241 133Q269 142 300 135" stroke-width="3"/><path d="M261 117L266 118" stroke-width="3.5"/>
+ <path d="M117 88L269 73" stroke-width="9"/>
+ <path d="M141 82L213 75Q222 119 187 125Q150 134 141 82M229 73L281 68Q288 107 264 110Q238 115 229 73" fill="#162d29"/>
+ <path d="M161 109L177 88M176 111L193 88M248 94L260 78" stroke="#fffbea" stroke-width="5"/>
+ <path d="M150 59Q157 52 172 53M239 47L253 51" stroke-width="5"/>
+ <path d="M148 312Q183 288 221 302" stroke-width="3"/>
+ </g><ellipse cx="169" cy="145" rx="15" ry="8" fill="#ffba99" transform="rotate(11 169 145)"/>
+ </svg>
+</aside>
+<section><div id="view"></div><div role="alert" id="error"></div></section>
+</main>
+<footer><span class="privacy">Локальная игра · Один экран на всех</span><span>3–12 игроков · 200 вопросов</span></footer>
+<dialog id="guide"><h2>Правила игры</h2><ol>
+<li>Выберите колоду и введите имена. Передавайте устройство по кругу, чтобы каждый видел только свою роль.</li>
+<li>Один игрок — гусь. Ему придётся выбрать число вслепую. Остальные видят вопрос и оценивают всю компанию, включая себя и гуся.</li>
+<li>Сравните ответы, не называя вопрос. Каждый тайно голосует за одного соперника.</li>
+<li>Если гусь один набрал больше всех голосов, угадавшие получают по очку. При ошибке или ничьей за первое место гусю достаются два очка.</li>
+</ol><p>Особые вопросы появляются только в полностью мужской или женской компании. Для чёрной колоды каждый подтверждает участие. Все за столом увидят вопрос после голосования.</p>
+<button class="primary" id="close">Всё понятно <span>✓</span></button></dialog>
+<script>
+const $=id=>document.getElementById(id)
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const decks={white:['Знакомые','100 вопросов'],grey:['Компания','50 вопросов'],black:['Друзья 18+','50 вопросов']}
+let state, people, deck, busy=false
+$('rules').onclick=()=>$('guide').showModal()
+$('close').onclick=()=>$('guide').close()
+function primary(label,action){
+ return '<button class="primary" data-act="'+action+'">'+label+' <span class="arrow">→</span></button>'
+}
+function peopleForm(){
+ $('members').innerHTML=people.map((p,i)=>'<div class="person"><span class="badge">'+(i+1)+'</span><input aria-label="Имя '+(i+1)+'" maxlength="20" value="'+esc(p.name)+'" placeholder="Имя" required><select aria-label="Пол '+(i+1)+'">'+Object.entries({'А':'Не указан','М':'Парень','Ж':'Девушка'}).map(([v,t])=>'<option value="'+v+'" '+(v===p.gender?'selected':'')+'>'+t+'</option>').join('')+'</select><button class="remove" aria-label="Убрать игрока '+(i+1)+'" data-remove="'+i+'" '+(people.length===3?'disabled':'')+'>×</button></div>').join('')
+ $('add').disabled=people.length>=12
+ $('count').textContent=people.length
+}
+function editRoster(){
+ people=Array.from(document.querySelectorAll('.person'),row=>({name:row.querySelector('input').value.trim(),gender:row.querySelector('select').value}))
+}
+function pick(){
+ document.querySelectorAll('[data-deck]').forEach(b=>{b.classList.toggle('chosen',b.dataset.deck===deck);b.setAttribute('aria-pressed',String(b.dataset.deck===deck))})
+ $('hint').textContent=deck==='black'?'Интимные вопросы. Каждый подтвердит, что ему есть 18 и он согласен играть.':deck==='grey'?'Про отношения, друзей и секреты.':'Про привычки и забавные ситуации.'
+}
+function answers(vote=false){
+ return state.people.map((p,i)=>{
+ if(vote&&state.seat===i+1)return ''
+ const end=state.panel==='result'?state.votes[i]+' гол. · '+p.score+' очк.':state.answers[i]
+ return (vote?'<button class="vote" data-act="vote" data-value="'+(i+1)+'">':'<div class="answer">')+'<span class="badge">'+(i+1)+'</span>'+esc(p.name)+'<b>'+end+'</b>'+(vote?'</button>':'</div>')
+ }).join('')
+}
+function render(s){
+ state=s; $('error').textContent=''
+ people=s.people;deck=s.deck
+ const view=$('view')
+ if(s.panel==='lobby'){
+ view.innerHTML='<div class="row"><h2>Соберите компанию</h2><span class="round">Раунд '+(s.round+1)+'</span></div><h3>Колода вопросов</h3><div class="deck">'+Object.entries(decks).map(([key,[name,count]])=>'<button data-deck="'+key+'"><span class="dot '+key+'"></span>'+name+'<small>'+count+'</small></button>').join('')+'</div><p class="dim" id="hint"></p><h3>Игроки · <span id="count"></span></h3><div id="members"></div><button id="add" class="add">＋ Добавить игрока</button><div class="dim">Пол указывать необязательно. Он влияет на подбор вопросов.'+(s.round?' При изменении имён счёт начнётся заново.':'')+'</div>'+primary('Начать раунд','begin')
+ pick();peopleForm();return
+ }
+ let title='',content='',label='Раунд '+s.round,back='Пропустить раунд'
+ const name=esc(people[s.seat-1].name)
+ if(s.panel==='consent'){
+ label='Колода 18+ · '+s.seat+' из '+people.length;title='Ваш ход, '+name
+ content='<p>В этой колоде есть интимные вопросы. За столом все увидят вопрос и ответы после игры. Продолжайте только по собственному желанию.</p>'+primary('Мне есть 18, хочу играть','consent')
+ back='Вернуться к колодам'
+ }else if(s.panel==='discuss'){
+ title='Кто здесь гусь?';content='<p>Обсудите числа, не выдавая вопрос. Затем тайно проголосуйте по очереди.</p><div>'+answers()+'</div>'+primary('К голосованию','discuss')
+ }else if(s.panel==='result'){
+ title='Гусь — '+esc(people[s.goose-1].name)+'!';content='<p>'+(s.caught?'Пойман! Угадавшим по очку.':'Ускользнул! Гусю два очка.')+'</p><div class="card">'+esc(s.question)+'</div><div>'+answers()+'</div>'+primary('Следующий раунд','reset');back=''
+ }else{
+ const vote=s.panel==='vote'
+ label+=' · '+(vote?'Голосование':'Ответы')+' · '+s.seat+' из '+people.length
+ if(!s.open){
+ title='Ваш ход, '+name;content='<p>Передайте устройство игроку. Остальные отворачиваются.</p>'+primary(vote?'Показать кандидатов':'Открыть роль','show')
+ }else if(vote){
+ title='Кто гусь, '+name+'?';content='<p>Выберите игрока. Справа указан его ответ.</p><div class="choices">'+answers(true)+'</div>'
+ }else{
+ title=s.card?'Ваш вопрос':'Вы — гусь!'
+ content='<div class="card">'+(s.card?esc(s.card):'Вопроса у вас нет. Выберите правдоподобное число и не выдайте себя.')+'</div><p>Учитывайте всех, включая себя. Выберите число.</p><div class="choices nums">'+Array.from({length:people.length+1},(_,i)=>'<button data-act="answer" data-value="'+i+'">'+i+'</button>').join('')+'</div>'
+ }
+ }
+ view.innerHTML='<div class="stage"><span class="tag">'+label+'</span><h2>'+title+'</h2>'+content+(back?'<button class="plain" data-act="reset">'+back+'</button>':'')+'</div>'
+}
+async function request(data){
+ if(busy)return
+ busy=true
+ try{
+ const response=await fetch(data?'/action':'/state',data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
+ const result=await response.json()
+ if(result.error){$('error').textContent=result.error;return}
+ render(result)
+ window.scrollTo(0,0)
+ }catch(e){$('error').textContent='Нет связи с локальной игрой. Проверьте запуск и обновите страницу.'}
+ finally{busy=false}
+}
+$('view').onclick=e=>{
+ const b=e.target.closest('button')
+ if(!b||busy)return
+ if(b.dataset.deck){deck=b.dataset.deck;pick();return}
+ if(b.id==='add'||b.dataset.remove!==undefined){
+ editRoster()
+ if(b.id==='add')people.push({name:'',gender:'А'})
+ else people.splice(Number(b.dataset.remove),1)
+ peopleForm()
+ if(b.id==='add')$('members').lastElementChild.querySelector('input').focus()
+ return
+ }
+ const action=b.dataset.act
+ if(action==='begin'){
+ editRoster()
+ if(people.some(p=>!p.name)){ $('error').textContent='Укажите имена всех игроков.';return }
+ }
+ request({step:state.step,action,value:b.dataset.value,...(action==='begin'?{deck,people}:{})})
+}
+request()
+</script>
+</html>

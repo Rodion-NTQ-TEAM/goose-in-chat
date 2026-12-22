@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.sqlite*
+data/
+.env*
+.venv/
+.coverage*
+.ruff_cache/
+.pytest_cache/
+*.log
+dist/
+build/

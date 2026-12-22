@@ -1,0 +1,26 @@
+name: Check game
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - run: python -m unittest -v
+      - run: python -m goose --help
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - run: docker build -t goose .
+      - run: docker run --rm goose python -c "from goose.storage import Store; Store('data/game.sqlite3','test').db.close()"
+      - run: docker run --rm goose python -m goose --help
