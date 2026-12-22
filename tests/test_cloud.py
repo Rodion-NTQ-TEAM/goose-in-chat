@@ -1,11 +1,34 @@
 import json
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 from cloud import connect
 
 
 class CloudSetupTest(unittest.TestCase):
+    def test_worker_health_identifies_client_without_credentials(self):
+        base = "https://goose-in-chat.example.workers.dev"
+        with patch.object(connect, "urlopen") as opener:
+            response = opener.return_value.__enter__.return_value
+            response.geturl.return_value = base + "/health"
+            response.read.return_value = b'{"cards":200}'
+            self.assertEqual(connect.health(base)["cards"], 200)
+            req = opener.call_args.args[0]
+            self.assertTrue(req.get_header("User-agent").startswith("GooseInChat/"))
+            self.assertEqual(req.get_header("Accept"), "application/json")
+            self.assertFalse(req.has_header("Authorization"))
+
+    def test_health_failure_before_upload(self):
+        error = HTTPError("https://example.invalid/health", 403, "Forbidden", {}, None)
+        with (
+            patch.object(connect, "health", side_effect=error),
+            patch.object(connect.subprocess, "run") as run,
+        ):
+            with self.assertRaisesRegex(SystemExit, "HTTP 403"):
+                connect.connect(None, "https://example.invalid", "dummy", "bot")
+            run.assert_not_called()
+
     def test_secrets_and_telegram_registration(self):
         base = "https://goose-in-chat.example.workers.dev"
         calls = []

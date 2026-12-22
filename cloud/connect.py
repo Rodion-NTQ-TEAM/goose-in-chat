@@ -9,21 +9,42 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 
 def health(base):
-    with urlopen(base + "/health", timeout=10) as response:
+    request = Request(
+        base + "/health",
+        headers={
+            "User-Agent": "GooseInChat/1.0 (+https://github.com/Rodion-NTQ-TEAM/goose-in-chat)",
+            "Accept": "application/json",
+        },
+    )
+    with urlopen(request, timeout=10) as response:
         if response.geturl() != base + "/health":
             raise ValueError("Unexpected redirect")
-        return json.load(response)
+        status = json.load(response)
+        if not isinstance(status, dict):
+            raise ValueError("Invalid Worker status")
+        return status
 
 
 def connect(api, base, token, username):
-    if health(base).get("cards") != 200:
+    try:
+        status = health(base)
+    except HTTPError as exc:
+        raise SystemExit(
+            f"Cloudflare вернул HTTP {exc.code} для {base}/health. Проверьте доступ к Worker."
+        ) from None
+    except OSError:
+        raise SystemExit(f"Не удалось подключиться к {base}/health. Проверьте сеть и адрес.") from None
+    except ValueError:
+        raise SystemExit("Вместо статуса игры получен неожиданный ответ. Проверьте адрес Worker.") from None
+    if status.get("cards") != 200:
         raise SystemExit("Проверьте адрес Worker. Не найдено 200 вопросов.")
     hook = base + "/telegram"
     previous = api("getWebhookInfo").get("url")
@@ -101,8 +122,14 @@ def main():
             connect(api, base, token, me["username"])
     except APIError as exc:
         raise SystemExit(f"Ошибка Telegram {exc.code}. Проверьте токен и доступ к сети.") from None
-    except (OSError, ValueError, subprocess.CalledProcessError):
-        raise SystemExit("Проверьте /health, npm ci и авторизацию Wrangler.") from None
+    except subprocess.CalledProcessError as exc:
+        raise SystemExit(
+            f"Wrangler не загрузил секреты (код {exc.returncode}). Проверьте npx.cmd wrangler whoami."
+        ) from None
+    except FileNotFoundError:
+        raise SystemExit("Не найден Node.js. Проверьте node --version.") from None
+    except OSError:
+        raise SystemExit("Не удалось запустить Wrangler. Проверьте установку Node.js и npm ci.") from None
 
 
 if __name__ == "__main__":
