@@ -85,6 +85,12 @@ class Room:
     question: str = ""
     goose: int | None = None
     panel: int | None = None
+    decks: list[str] = field(default_factory=list)
+
+    def __post_init__(self):
+        # Older saved games contain only the current card's deck.
+        if not self.decks:
+            self.decks = [self.deck]
 
     @classmethod
     def restore(cls, row):
@@ -114,25 +120,37 @@ class Room:
 
     def choose(self, uid, color):
         self.require(uid, host=True, phase="lobby")
-        if color not in DECKS or self.deck == color:
-            raise RuleError("Выберите другую колоду.")
-        self.deck = color
-        for p in self.players.values():
-            p.adult = False
-            p.share_adult_card = False
-        self.rev += 1
+        if color == "all":
+            selected = set(DECKS)
+        elif color in DECKS:
+            selected = set(self.decks) ^ {color}
+        else:
+            raise RuleError("Неизвестная колода.")
+        if not selected:
+            raise RuleError("Оставьте хотя бы одну колоду. Сначала включите другую.")
+        if selected == set(self.decks):
+            raise RuleError("Уже выбраны все колоды.")
+        if ("black" in selected) != ("black" in self.decks):
+            # Retire consent buttons when the adult deck changes. Other toggles
+            # can arrive together before Telegram refreshes the lobby.
+            self.rev += 1
+            for p in self.players.values():
+                p.adult = False
+                p.share_adult_card = False
+        self.decks = [c for c in DECKS if c in selected]
 
     @property
     def public_card(self):
+        private = "black" in self.decks if self.phase == "lobby" else self.deck == "black"
         return (
-            self.deck != "black"
+            not private
             or bool(self.players)
             and all(p.adult and p.share_adult_card for p in self.players.values())
         )
 
     def pool(self):
         genders = {p.gender for p in self.players.values()}
-        return [q for tag, q in CARDS[self.deck] if tag == "А" or genders == {tag}]
+        return [(c, q) for c in self.decks for tag, q in CARDS[c] if tag == "А" or genders == {tag}]
 
     def advance(self, phase, now):
         self.phase = phase
@@ -145,17 +163,20 @@ class Room:
         self.require(uid, host=True, phase="lobby")
         if len(self.players) < MIN_PLAYERS:
             raise RuleError("Нужно хотя бы три игрока. Ведущий тоже может присоединиться.")
-        if self.deck == "black" and any(not p.adult for p in self.players.values()):
-            raise RuleError("Нужно согласие всех участников в личке. Можно выбрать другую колоду.")
+        if "black" in self.decks and any(not p.adult for p in self.players.values()):
+            raise RuleError("Нужно согласие всех участников в личке. Можно отключить колоду 18+.")
         pool = self.pool()
-        used = self.used.setdefault(self.deck, [])
-        available = [q for q in pool if q not in used]
+        used = {q for c in self.decks for q in self.used.get(c, [])}
+        available = [card for card in pool if card[1] not in used]
         if not available:
-            last = used[-1]
-            used.clear()
-            available = [q for q in pool if q != last]
-        self.question = rng.choice(available)
-        used.append(self.question)
+            # Keep history for disabled decks and currently filtered cards.
+            eligible = {q for _, q in pool}
+            last = {self.used[c][-1] for c in self.decks}
+            for c in self.decks:
+                self.used[c] = [q for q in self.used[c] if q not in eligible]
+            available = [card for card in pool if card[1] not in last]
+        self.deck, self.question = rng.choice(available)
+        self.used.setdefault(self.deck, []).append(self.question)
         self.goose = rng.choice(list(self.players))
         self.number += 1
         self.waiting.clear()

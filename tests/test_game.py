@@ -78,12 +78,48 @@ class GameTest(unittest.TestCase):
         self.run_update(callback(uid, keyboard[0][0]["callback_data"], uid))
         self.assertFalse(self.game.ack.get("show_alert"), self.game.ack)
 
+    def test_two_buttons_from_the_same_lobby(self):
+        _, rows = views.group_view(self.r, self.game.username)
+        for data in actions(rows):
+            if data.endswith((".deck.grey", ".deck.red")):
+                self.run_update(callback(1, data, GROUP))
+                self.assertFalse(self.game.ack.get("show_alert"))
+        self.assertEqual(self.r.decks, ["white", "grey", "red"])
+
+    def test_toggle_all_consent_and_history(self):
+        self.enroll()
+        self.press(1, "deck", "white", group=True, fail=True)
+        self.press(2, "deck", "all", group=True, fail=True)
+        self.press(1, "deck", "all", group=True)
+        self.assertIn("212", self.texts(GROUP))
+        self.press(1, "begin", group=True, fail=True)
+        for uid in self.r.players:
+            self.press(uid, "consent", 1)
+        self.press(1, "deck", "red", group=True)
+        self.assertTrue(all(p.adult for p in self.r.players.values()))
+        self.press(1, "deck", "black", group=True)
+        self.assertFalse(any(p.adult for p in self.r.players.values()))
+        self.press(1, "deck", "red", group=True)
+        self.assertEqual(len(self.r.pool()), 174)
+        self.press(1, "begin", group=True)
+        self.assertNotEqual(self.r.deck, "black")
+        restored = Room.restore(self.r.snapshot())
+        self.assertEqual(restored.decks, ["white", "grey", "red"])
+        self.assertEqual(restored.question, self.r.question)
+
+    def test_old_room_keeps_its_single_deck(self):
+        saved = self.r.snapshot()
+        del saved["decks"]
+        saved["deck"] = "grey"
+        self.assertEqual(Room.restore(saved).decks, ["grey"])
+
     def test_red_deck_from_lobby_to_discussion(self):
         self.enroll()
         _, rows = views.group_view(self.r, self.game.username)
         red = next(b for row in rows for b in row if "Провокации" in b["text"])
         self.run_update(callback(1, red["callback_data"], GROUP))
-        self.assertEqual(self.r.deck, "red")
+        self.assertEqual(self.r.decks, ["white", "red"])
+        self.press(1, "deck", "white", group=True)
         self.assertIn("пропустить", self.texts(GROUP))
         self.press(1, "begin", group=True)
         self.assertIn(("А", self.r.question), CARDS["red"])
@@ -133,6 +169,7 @@ class GameTest(unittest.TestCase):
     def test_consent_revoke_cancel_and_safe_private_reveal(self):
         self.enroll(3)
         self.press(1, "deck", "black", group=True)
+        self.press(1, "deck", "white", group=True)
         for uid in range(1, 4):
             self.press(1, "begin", group=True, fail=True)
             self.press(uid, "consent", 1)
@@ -158,11 +195,13 @@ class GameTest(unittest.TestCase):
         self.assertEqual(self.r.players[goose].score, 2)
         self.press(1, "deck", "grey", group=True)
         self.press(1, "deck", "black", group=True)
+        self.press(1, "deck", "white", group=True)
         self.assertFalse(any(p.adult for p in self.r.players.values()))
 
     def test_group_disclosure_requires_unanimous_consent(self):
         self.enroll(3)
         self.press(1, "deck", "black", group=True)
+        self.press(1, "deck", "white", group=True)
         for uid in self.r.players:
             self.press(uid, "consent", "group")
         self.press(2, "consent", 1)
@@ -176,11 +215,13 @@ class GameTest(unittest.TestCase):
         self.assertIn(question, self.texts(self.r.goose))
         self.press(2, "pass")
         self.press(1, "deck", "grey", group=True)
+        self.press(1, "deck", "black", group=True)
         self.assertFalse(any(p.share_adult_card for p in self.r.players.values()))
 
     def test_existing_adult_consent_keeps_the_question_private(self):
         self.enroll(3)
         self.press(1, "deck", "black", group=True)
+        self.press(1, "deck", "white", group=True)
         saved = self.r.snapshot()
         for player in saved["players"].values():
             player["adult"] = True
@@ -331,6 +372,24 @@ class GameTest(unittest.TestCase):
 
 
 class DeckTest(unittest.TestCase):
+    def test_all_combinations_no_repeats_until_pool_exhausted(self):
+        from itertools import combinations
+
+        rng = random.Random(18)
+        for size in range(1, 5):
+            for selection in combinations(CARDS, size):
+                r = Room(-1, "Test", 1, "Host", 100, decks=list(selection))
+                r.players = {uid: Player(str(uid), "А", True) for uid in range(1, 4)}
+                expected = {(c, q) for c in selection for t, q in CARDS[c] if t == "А"}
+                drawn = []
+                for _ in range(len(expected) + 1):
+                    r.start(1, 100, rng)
+                    drawn.append((r.deck, r.question))
+                    self.assertEqual(r.public_card, r.deck != "black")
+                    r.reset(101)
+                self.assertEqual(set(drawn[:-1]), expected)
+                self.assertNotEqual(drawn[-2], drawn[-1])
+
     def test_sizes_and_filters_exhaustion(self):
         self.assertEqual(
             {name: len(cards) for name, cards in CARDS.items()},

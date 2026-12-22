@@ -55,7 +55,7 @@ class LoadTest(unittest.TestCase):
         room.players = {k: Player(str(k), "Ж", True) for k in range(1, 9)}
         last = {}
         for turn in range(1000):
-            room.deck = rng.choice(["grey", "white", "black", "red"])
+            room.decks = [rng.choice(["grey", "white", "black", "red"])]
             room.start(1, turn, rng)
             self.assertNotEqual(last.get(room.deck), room.question)
             last[room.deck] = room.question

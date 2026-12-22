@@ -54,7 +54,7 @@ def group_view(room, botname):
         stage = "Подтвердили ответ" if answering else "Проголосовали"
         details = "Свой ход можно найти в личке с ботом." if answering else answers(room)
         return (
-            (f"🪿 Раунд {room.number}  ·  {DECKS[room.deck]}\n{stage} {ready} из {total}.\n\n{details}"),
+            (f"🪿 Раунд {room.number}  ·  {stage} {ready} из {total}.\n\n{details}"),
             [[private], [btn(room, "Пропустить раунд", "skip")]],
         )
 
@@ -62,25 +62,31 @@ def group_view(room, botname):
     if total > 12:
         names += f" и ещё {total - 12}"
     text = (
-        f"🪿 Кто гусь?  ·  {DECKS[room.deck]}\nВедущий — {room.host_name}\n\n"
+        f"🪿 Кто гусь?  ·  Ведущий — {room.host_name}\n\n"
         f"Игроков {total}  ·  {names or 'ждём первых участников'}\n"
         "Нажмите «Участвовать», затем «Старт» в личке. Ведущий вступает так же. "
         "Если личка не открылась, нажмите вторую кнопку.\n\n"
-        "Ведущий выбирает колоду и запускает раунд от 3 игроков. Правила в /help."
+        "Ведущий отмечает одну или несколько колод. Для старта нужно 3 игрока. Правила в /help.\n\n"
+        f"Выбрано колод — {len(room.decks)} · Доступно вопросов — {len(room.pool())}."
     )
-    if room.deck == "red":
+    if "red" in room.decks:
         text += "\n\n🌶 Здесь шутят друг над другом. Любой игрок может анонимно пропустить раунд в личке."
-    if room.deck == "black":
+    if "black" in room.decks:
         ready = sum(p.adult for p in room.players.values())
         text += (
             f"\n\n🔞 Подтвердили участие {ready} из {total}. "
             "Вопрос появится в группе только с согласия всех игроков. Настройки в личке."
         )
-    colors = [btn(room, ("✓ " if room.deck == c else "") + label, "deck", c) for c, label in DECKS.items()]
+    colors = [btn(room, ("✓ " if c in room.decks else "") + label, "deck", c) for c, label in DECKS.items()]
     return text, [
         [btn(room, "🙋 Участвовать", "join"), private],
         colors[:2],
         colors[2:],
+        *(
+            [[btn(room, "Выбрать все · включая 18+", "deck", "all")]]
+            if len(room.decks) < len(DECKS)
+            else []
+        ),
         [btn(room, f"▶️ Начать раунд {room.number + 1}", "begin")],
         [btn(room, "Состав и счёт", "scores"), btn(room, "Выйти", "leave")],
     ]
@@ -88,7 +94,7 @@ def group_view(room, botname):
 
 def profile(room, uid):
     text = (
-        f"🪿 {room.title}  ·  {DECKS[room.deck]}\n"
+        f"🪿 {room.title}\n{' · '.join(DECKS[c] for c in room.decks)}\n"
         "Выберите вариант для подбора вопросов. Бот не публикует ваш выбор. "
         "Специальные вопросы бывают только при совпадении у всей компании.\n"
         "В группе будут видны ваше имя и число, когда все ответят."
@@ -99,7 +105,7 @@ def profile(room, uid):
     ]
     if uid in room.players:
         text += "\n\nВы в игре. Можно изменить выбор до начала раунда."
-        if room.deck == "black":
+        if "black" in room.decks:
             if room.players[uid].adult:
                 text += "\n🔞 Участие в колоде 18+ подтверждено. "
                 text += (
@@ -194,7 +200,7 @@ def answers(room):
     lines = [f"{i}. {p.name}  —  {p.answer}" for i, p in enumerate(room.players.values(), 1)]
     return "\n".join(
         [
-            f"🔎 Раунд {room.number}  ·  Кто здесь гусь?",
+            f"🔎 Раунд {room.number}  ·  {DECKS[room.deck]}",
             "",
             f"❓ {room.question}" if room.public_card else "🔞 Вопрос отправлен всем игрокам в личку.",
             "",

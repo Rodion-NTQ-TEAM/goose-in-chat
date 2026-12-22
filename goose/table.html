@@ -122,7 +122,7 @@ dialog ol{padding-left:22px}
 </main>
 <footer><span class="privacy">Локальная игра · Один экран на всех</span><span>3–12 игроков · 250 вопросов</span></footer>
 <dialog id="guide"><h2>Правила игры</h2><ol>
-<li>Выберите колоду и введите имена. Передавайте устройство по кругу, чтобы каждый видел только свою роль.</li>
+<li>Выберите одну или несколько колод и введите имена. Передавайте устройство по кругу, чтобы каждый видел только свою роль.</li>
 <li>Один игрок — гусь. Ему придётся выбрать число вслепую. Остальные видят вопрос и оценивают всю компанию, включая себя и гуся.</li>
 <li>Выберите число и подтвердите ответ. Как только все подтвердят выбор, на экране появятся вопрос и ответы. Объясните свои числа и попробуйте вычислить гуся.</li>
 <li>По очереди выберите подозреваемого и подтвердите голос. Ответ и голос можно изменить только до подтверждения.</li>
@@ -133,7 +133,7 @@ dialog ol{padding-left:22px}
 const $=id=>document.getElementById(id)
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const decks={white:['Знакомые','100 вопросов'],grey:['Компания','50 вопросов'],red:['Провокации','50 вопросов'],black:['Друзья 18+','50 вопросов']}
-let state, people, deck, busy=false
+let state, people, selected, busy=false
 $('rules').onclick=()=>$('guide').showModal()
 $('close').onclick=()=>$('guide').close()
 function primary(label,action){
@@ -148,8 +148,18 @@ function editRoster(){
  people=Array.from(document.querySelectorAll('.person'),row=>({name:row.querySelector('input').value.trim(),gender:row.querySelector('select').value}))
 }
 function pick(){
- document.querySelectorAll('[data-deck]').forEach(b=>{b.classList.toggle('chosen',b.dataset.deck===deck);b.setAttribute('aria-pressed',String(b.dataset.deck===deck))})
- $('hint').textContent=deck==='black'?'Интимные вопросы. Каждый подтвердит, что ему есть 18 и он согласен играть.':deck==='red'?'Острые вопросы друг о друге. Любой игрок может пропустить раунд.':deck==='grey'?'Про отношения, друзей и секреты.':'Про привычки и забавные ситуации.'
+ const genders=new Set(Array.from(document.querySelectorAll('.person select'),el=>el.value))
+ const gender=genders.size===1?[...genders][0]:'А'
+ let available=0
+ document.querySelectorAll('[data-deck]').forEach(b=>{
+  const c=b.dataset.deck,active=selected.includes(c),sizes=state.sizes[c]
+  b.classList.toggle('chosen',active)
+  b.setAttribute('aria-pressed',String(active))
+  if(active)available+=sizes.А+(gender==='А'?0:sizes[gender])
+ })
+ $('all').disabled=selected.length===Object.keys(decks).length
+ $('total').textContent='Доступно вопросов — '+available
+ $('hint').textContent=selected.includes('black')?'Для игры с колодой 18+ нужно согласие каждого.':selected.includes('red')?'Острые вопросы друг о друге. Любой игрок может пропустить раунд.':'Можно выбрать несколько колод. Вопросы перемешиваются.'
 }
 function answers(vote=false){
  return state.people.map((p,i)=>{
@@ -160,11 +170,11 @@ function answers(vote=false){
 }
 function render(s){
  state=s; $('error').textContent=''
- people=s.people;deck=s.deck
+ people=s.people;selected=s.decks.slice()
  const view=$('view')
  if(s.panel==='lobby'){
- view.innerHTML='<div class="row"><h2>Соберите компанию</h2><span class="round">Раунд '+(s.round+1)+'</span></div><h3>Колода вопросов</h3><div class="deck">'+Object.entries(decks).map(([key,[name,count]])=>'<button data-deck="'+key+'"><span class="dot '+key+'"></span>'+name+'<small>'+count+'</small></button>').join('')+'</div><p class="dim" id="hint"></p><h3>Игроки · <span id="count"></span></h3><div id="members"></div><button id="add" class="add">＋ Добавить игрока</button><div class="dim">Пол указывать необязательно. Он влияет на подбор вопросов.'+(s.round?' При изменении имён счёт начнётся заново.':'')+'</div>'+primary('Начать раунд','begin')
- pick();peopleForm();return
+ view.innerHTML='<div class="row"><h2>Соберите компанию</h2><span class="round">Раунд '+(s.round+1)+'</span></div><div class="row"><h3>Колоды</h3><button class="add" id="all">Выбрать все · 18+</button></div><div class="deck">'+Object.entries(decks).map(([key,[name,count]])=>'<button data-deck="'+key+'"><span class="dot '+key+'"></span>'+name+'<small>'+count+'</small></button>').join('')+'</div><p><b id="total"></b></p><p class="dim" id="hint"></p><h3>Игроки · <span id="count"></span></h3><div id="members"></div><button id="add" class="add">＋ Добавить игрока</button><div class="dim">Пол указывать необязательно. Он влияет на подбор вопросов.'+(s.round?' При изменении имён счёт начнётся заново.':'')+'</div>'+primary('Начать раунд','begin')
+ peopleForm();pick();return
  }
  let title='',content='',label='Раунд '+s.round,back='Пропустить раунд'
  const name=esc(people[s.seat-1].name)
@@ -206,15 +216,22 @@ async function request(data){
  }catch(e){$('error').textContent='Нет связи с локальной игрой. Проверьте запуск и обновите страницу.'}
  finally{busy=false}
 }
+$('view').onchange=e=>{if(e.target.matches('select'))pick()}
 $('view').onclick=e=>{
  const b=e.target.closest('button')
  if(!b||busy)return
- if(b.dataset.deck){deck=b.dataset.deck;pick();return}
+ if(b.id==='all'){selected=Object.keys(decks);$('error').textContent='';pick();return}
+ if(b.dataset.deck){
+  const c=b.dataset.deck
+  if(selected.includes(c)&&selected.length===1){$('hint').textContent='Оставьте хотя бы одну колоду. Сначала включите другую.';return}
+  selected=selected.includes(c)?selected.filter(v=>v!==c):[...selected,c]
+  pick();return
+ }
  if(b.id==='add'||b.dataset.remove!==undefined){
  editRoster()
  if(b.id==='add')people.push({name:'',gender:'А'})
  else people.splice(Number(b.dataset.remove),1)
- peopleForm()
+ peopleForm();pick()
  if(b.id==='add')$('members').lastElementChild.querySelector('input').focus()
  return
  }
@@ -223,7 +240,7 @@ $('view').onclick=e=>{
  editRoster()
  if(people.some(p=>!p.name)){ $('error').textContent='Укажите имена всех игроков.';return }
  }
- request({step:state.step,action,value:b.dataset.value,...(action==='begin'?{deck,people}:{})})
+ request({step:state.step,action,value:b.dataset.value,...(action==='begin'?{decks:selected,people}:{})})
 }
 request()
 </script>

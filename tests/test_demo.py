@@ -8,6 +8,17 @@ from goose.model import RuleError
 
 
 class DemoTest(unittest.TestCase):
+    def test_mixed_selection_and_consent(self):
+        table = Table()
+        data = dict(step=0, action="begin", people=table.state()["people"])
+        for decks in ([], ["white", "white"], ["bad"]):
+            with self.assertRaises(RuleError):
+                table.act(dict(data, decks=decks))
+        table.act(dict(data, decks=["red", "black"]))
+        self.assertEqual(table.panel, "consent")
+        self.assertEqual(table.state()["decks"], ["red", "black"])
+        self.assertIsNone(table.room.goose)
+
     def test_local_handoff_and_reveal(self):
         table = Table()
 

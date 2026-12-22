@@ -278,12 +278,17 @@ class Game:
             elif action == "scores":
                 self.group(room, v.scores(room))
             elif action == "deck":
+                had_adult = "black" in room.decks
                 room.choose(uid, value)
                 self.changed(room)
                 self.panel(room)
-                if value == "black":
-                    for player in room.players:
-                        self.personal(room, player)
+                self.ack["text"] = (
+                    f"Выбрано колод — {len(room.decks)}. Доступно вопросов — {len(room.pool())}."
+                )
+                if not had_adult and "black" in room.decks:
+                    for player, profile in room.players.items():
+                        if not profile.adult:
+                            self.personal(room, player)
             elif action == "begin":
                 self.start(room, uid)
             elif action == "skip":
@@ -305,7 +310,7 @@ class Game:
         if (
             action == "consent"
             and room.phase == "lobby"
-            and room.deck == "black"
+            and "black" in room.decks
             and value in {"0", "1", "group"}
         ):
             room.players[uid].adult = value != "0"
@@ -329,7 +334,7 @@ class Game:
         self.changed(room)
         self.group(
             room,
-            f"🪿 Раунд {room.number}  ·  {DECKS[room.deck]}\n"
+            f"🪿 Раунд {room.number}  ·  {' · '.join(DECKS[c] for c in room.decks)}\n"
             f"В игре {len(room.players)}. Проверьте личку. У одного из вас нет вопроса!\n"
             "Как только все подтвердят ответы, каждый увидит вопрос и числа. Ход игры — /status.",
         )

@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
 
-from .model import DECKS, Player, Room, RuleError
+from .model import CARDS, DECKS, Player, Room, RuleError
 from .views import clean
 
 
@@ -32,10 +32,14 @@ class Table:
             "panel": self.panel,
             "seat": self.seat,
             "open": self.open,
-            "deck": r.deck,
+            "decks": r.decks,
             "round": r.number,
             "people": [{"name": p.name, "gender": p.gender, "score": p.score} for p in r.players.values()],
         }
+        if self.panel == "lobby":
+            state["sizes"] = {
+                c: {tag: sum(t == tag for t, _ in cards) for tag in "АМЖ"} for c, cards in CARDS.items()
+            }
         if self.panel == "answer" and self.open:
             state["card"] = None if self.seat == r.goose else r.question
         if self.open and r.players[self.seat].pending is not None:
@@ -49,7 +53,14 @@ class Table:
 
     def begin(self, data):
         people = data["people"]
-        if not 3 <= len(people) <= 12 or data["deck"] not in DECKS:
+        selected = data.get("decks", [data.get("deck")])
+        if (
+            not 3 <= len(people) <= 12
+            or not isinstance(selected, list)
+            or not selected
+            or any(c not in DECKS for c in selected)
+            or len(set(selected)) != len(selected)
+        ):
             raise RuleError("Проверьте состав и колоду.")
         new = {}
         for uid, item in enumerate(people, 1):
@@ -61,8 +72,8 @@ class Table:
             for uid, p in new.items():
                 p.score = r.players[uid].score
         r.players = new
-        r.deck = data["deck"]
-        if r.deck == "black":
+        r.decks = [c for c in DECKS if c in selected]
+        if "black" in r.decks:
             self.panel = "consent"
         else:
             r.start(1, 0)
